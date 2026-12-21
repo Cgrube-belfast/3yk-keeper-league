@@ -62,6 +62,16 @@ function streaks(list){
 }
 const span=(a,b)=>a.y===b.y?`${a.y} wk ${a.wk}–${b.wk}`:`${a.y} wk ${a.wk} – ${b.y} wk ${b.wk}`;
 
+
+// ---------- NFL player scoring (league scoring applied to NFL game stats) ----------
+const P=L.players||{};
+const pgames=[];Object.entries(P).forEach(([y,v])=>v.games.forEach(g=>pgames.push({...g,y:+y})));
+const dBy=d=>d?`${mlink(d[0])} <span class="tn">R${d[1]}${d[2]?' keeper':''}</span>`:'<span class="muted">Undrafted</span>';
+function pgTable(arr,showYear=true){return `<div class="tw"><table><thead><tr>${showYear?'<th>Year</th>':''}<th>Wk</th><th>Player</th><th class="num">Pts</th><th>Stat line</th><th>Drafted by</th></tr></thead><tbody>${arr.map(g=>`<tr>${showYear?`<td>${g.y}</td>`:''}<td class="muted">${g.wk}</td><td><b>${esc(g.pl)}</b> <span class="tn">${g.pos} · ${esc(g.tm)} vs ${esc(g.opp)}</span></td><td class="num strong">${f2(g.pts)}</td><td class="small">${esc(g.line)}</td><td>${dBy(g.d)}</td></tr>`).join('')}</tbody></table></div>`}
+function psTable(arr){return `<div class="tw"><table><thead><tr><th>#</th><th>Player</th><th class="num">Pts</th><th class="num">GP</th><th class="num">Per game</th><th>Drafted by</th></tr></thead><tbody>${arr.map((p,i)=>`<tr><td class="muted">${i+1}</td><td><b>${esc(p.pl)}</b> <span class="tn">${p.pos} · ${esc(p.tm)}</span></td><td class="num strong">${f2(p.pts)}</td><td class="num">${p.gp}</td><td class="num">${(p.pts/p.gp).toFixed(1)}</td><td>${dBy(p.d)}</td></tr>`).join('')}</tbody></table></div>`}
+const POSN={QB:'QB',RB:'RB',WR:'WR',TE:'TE',K:'K'};
+const PNOTE=`<p class="note">Calculated by applying our league scoring (PPR, 4-pt passing TDs, per-game yardage bonuses, −2 fumbles lost, 1 pt per 10 FG yards) to NFL game stats from nflverse, regular-season fantasy weeks only (weeks 1–16 through 2020, 1–17 since 2021). May differ slightly from Yahoo; pick sixes thrown aren't included. "Drafted by" is the team that drafted the player in our draft that year, not necessarily who started him that week. Team defenses aren't included.</p>`;
+
 // ---------- views ----------
 function viewHome(){
   const reg=games.filter(g=>g.type==='reg');
@@ -119,6 +129,12 @@ function viewRecords(){
    ${card('Longest win streaks',stTable(st.filter(x=>x.win).sort((a,b)=>b.n-a.n).slice(0,10)))}
    ${card('Longest losing streaks',stTable(st.filter(x=>!x.win).sort((a,b)=>b.n-a.n).slice(0,10)))}
   </div>
+  <h2 class="sub2">Player single-game records <span class="muted small">(league scoring, NFL players)</span></h2>
+  <div class="grid2">
+   ${card('Best single games, all time',pgTable([...pgames].sort((a,b)=>b.pts-a.pts).slice(0,15)),'wide')}
+   ${Object.keys(POSN).map(p=>card('Best '+p+' games',pgTable([...pgames].filter(g=>g.pos===p).sort((a,b)=>b.pts-a.pts).slice(0,5)))).join('')}
+   ${card('Best single game each season',pgTable(Object.keys(P).sort().reverse().map(y=>({...[...P[y].games].sort((a,b)=>b.pts-a.pts)[0],y:+y}))),'wide')}
+  </div>${PNOTE}
   <h2 class="sub2">Single-season records <span class="muted small">(regular season)</span></h2>
   <div class="grid2">
    ${card('Most wins in a season',sTable([...srows].sort((a,b)=>b.w/b.g-a.w/a.g||b.w-a.w).slice(0,10),'Win %',r=>pct(r.w,r.l)))}
@@ -210,7 +226,11 @@ function viewSeason(y){
    ${card('Playoffs',po?`<div class="tw"><table><tbody>${po}</tbody></table></div>`:'<p class="empty">Playoffs in progress. Results will be added after the final.</p>','wide')}
    ${card('Weekly results',`<div class="weeks">${wk}</div>`,'wide')}
    ${card('Draft board',draft,'wide')}
-  </div>`;
+   ${P[y]?card(`Top single-game performances${P[y].thru<P[y].last?` <span class="muted small">(through week ${P[y].thru})</span>`:''}`,pgTable([...P[y].games].sort((a,b)=>b.pts-a.pts).slice(0,10),false),'wide'):''}
+   ${P[y]?card('Best game by position',pgTable(Object.keys(POSN).map(p=>[...P[y].games].filter(g=>g.pos===p).sort((a,b)=>b.pts-a.pts)[0]).filter(Boolean),false),'wide'):''}
+   ${P[y]?card('Top scorers (season total)',psTable(P[y].season.slice(0,10))):''}
+   ${P[y]?card('Top scorers by position',['QB','RB','WR','TE','K'].map(p=>`<h4 class="small" style="margin:12px 0 2px 10px">${p}</h4>`+psTable(P[y].season.filter(x=>x.pos===p).slice(0,3))).join('')):''}
+  </div>${P[y]?PNOTE:''}`;
 }
 
 function viewKeepers(){
