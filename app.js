@@ -231,25 +231,16 @@ function viewKeepers(){
   </div>`;
 }
 
-function viewRules(){
-  return `<h2>League Rules</h2><div class="grid2">
-  ${card('Format',`<ul><li>12-team PPR league on Yahoo, founded 2014</li><li>Top 6 make the playoffs; seeds 1 and 2 get byes, no reseeding</li><li>Regular season: 13 games through 2020, 14 games since 2021</li><li>Draft: 17 rounds through 2019, 18 rounds since 2020</li><li>FAAB waivers; budget doesn't carry over</li><li>Trade deadline: Saturday of week 12. Future picks can be traded (next year's dues prepaid)</li><li>Payout ~70% / 22% / 8%. Last place pays for the champion's nameplate</li></ul>`)}
-  ${card('Keepers',`<ul><li>Keep up to 3 players, one per tier:<ul><li>Tier I: rounds 1–4</li><li>Tier II: rounds 5–10</li><li>Tier III: rounds 11–18 and waiver pickups (kept in the last round)</li></ul></li><li>A kept player costs the round he was drafted in, even after a trade</li><li>A player can be kept out of the draft for at most 3 consecutive years</li><li>Keepers are announced about 2 weeks before the draft</li></ul>`)}
-  ${card('Draft order',`<p>Teams pick their draft slot in this order of last season's finish: 7, 8, 9, 10, 11, 12, 6, 5, 4, 3, 2, 1.</p>`)}
-  ${card('Commissioners',`<ul><li>Commissioner: Chris Grube</li><li>Co-commissioners: Tom Heron (Tom), Dan Hook (Danny)</li></ul>`)}
-  </div>`;
-}
-
 // ---------- sortable tables ----------
 document.addEventListener('click',e=>{const th=e.target.closest('table.sortable th');if(!th)return;const tb=th.closest('table').tBodies[0];const i=[...th.parentNode.children].indexOf(th);const asc=th.dataset.asc!=='1';th.parentNode.querySelectorAll('th').forEach(x=>delete x.dataset.asc);th.dataset.asc=asc?'1':'0';
   const val=td=>{const t=td.textContent.trim();const m=t.match(/^-?[\d.]+/);return m&&!/[a-z]/i.test(t.split(' ')[0].replace(/^-?[\d.]+-?\d*/,''))?parseFloat(t):t.toLowerCase()};
   [...tb.rows].sort((a,b)=>{const x=val(a.cells[i]),y=val(b.cells[i]);return (x>y?1:x<y?-1:0)*(asc?1:-1)}).forEach(r=>tb.appendChild(r));});
 
 // ---------- router ----------
-const NAV=[['home','Home'],['standings','All-Time'],['records','Records'],['h2h','Head-to-Head'],['manager','Managers'],['season','Seasons'],['keepers','Keepers'],['rules','Rules']];
+const NAV=[['home','Home'],['standings','All-Time'],['records','Records'],['h2h','Head-to-Head'],['manager','Managers'],['season','Seasons'],['keepers','Keepers']];
 function route(){
   const [p,arg]=(location.hash.slice(1)||'home').split('/');const a=arg&&decodeURIComponent(arg);
-  const v={home:viewHome,standings:viewStandings,records:viewRecords,h2h:viewH2H,manager:()=>viewManager(a),season:()=>viewSeason(a),keepers:viewKeepers,rules:viewRules}[p]||viewHome;
+  const v={home:viewHome,standings:viewStandings,records:viewRecords,h2h:viewH2H,manager:()=>viewManager(a),season:()=>viewSeason(a),keepers:viewKeepers}[p]||viewHome;
   $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" class="${k===p||(p===''&&k==='home')?'on':''}">${t}</a>`).join('');
   $('#app').innerHTML=v();
 }
