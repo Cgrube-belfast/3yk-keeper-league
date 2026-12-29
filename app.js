@@ -30,6 +30,18 @@ L.seasons.forEach(s=>{const M=s.managers;
   Object.keys(s.seeds).forEach(t=>apps[M[t]]++);
   Object.values(M).forEach(m=>seasonsPlayed[m].push(s.year));
 });
+// ---------- live-season status (s.next = games still to be played) ----------
+const nextGame=(s,rd)=>(s.next||[]).find(g=>g.rd===rd);
+const nextLabel=(s,g)=>`${esc(s.managers[g.a])} vs ${esc(s.managers[g.b])}`;
+const liveHead=s=>{const f=nextGame(s,'Final'),t=nextGame(s,'3rd Place');return f?`Final (week ${f.w}): ${nextLabel(s,f)}${t?' · 3rd place: '+nextLabel(s,t):''}`:'';};
+function liveResult(s,t){
+  if(!s.seeds[t])return 'Regular season done';
+  const n=(s.next||[]).find(g=>g.a===t||g.b===t),seed=' ('+s.seeds[t]+' seed)';
+  if(n)return '<span class="livetag">LIVE</span> '+(n.rd==='Final'?'In the final':'In the '+n.rd.toLowerCase()+' game')+seed;
+  const f=s.po.find(g=>g.rd==='5th Place'&&(g.a===t||g.b===t));
+  if(f)return ((f.as>f.bs)===(f.a===t)?'5th place':'6th place')+seed;
+  return '<span class="livetag">LIVE</span> In playoffs'+seed;
+}
 const teamTag=(t,y)=>`<span class="team">${esc(t)}</span>`;
 const mlink=m=>`<a class="mlink" href="#manager/${encodeURIComponent(m)}">${esc(m)}</a>`;
 
@@ -82,7 +94,7 @@ function viewHome(){
   const blow=[...reg].sort((a,b)=>b.m-a.m)[0];
   const close=[...reg].sort((a,b)=>a.m-b.m)[0];
   const T=mgrTotals(reg);const best=managers.filter(m=>current.has(m)&&T[m].g>=50).sort((a,b)=>T[b].w/T[b].g-T[a].w/T[a].g)[0];
-  const champs=(live?`<tr class="live"><td class="strong">${live.year}</td><td colspan="4"><span class="livetag">LIVE</span> Playoffs in progress · seeds: ${Object.entries(live.seeds).sort((a,b)=>a[1]-b[1]).map(([t,n])=>n+'. '+esc(live.managers[t])).join(', ')}</td></tr>`:'')+[...done].reverse().map(s=>{const M=s.managers;const f=final.find(g=>g.y===s.year);
+  const champs=(live?`<tr class="live"><td class="strong">${live.year}</td><td colspan="4"><span class="livetag">LIVE</span> ${liveHead(live)||'Playoffs in progress · seeds: '+Object.entries(live.seeds).sort((a,b)=>a[1]-b[1]).map(([t,n])=>n+'. '+esc(live.managers[t])).join(', ')}</td></tr>`:'')+[...done].reverse().map(s=>{const M=s.managers;const f=final.find(g=>g.y===s.year);
     return `<tr><td class="strong">${s.year}</td><td>🏆 ${mlink(M[s.champion])} <span class="tn">${esc(s.champion)}</span></td><td>${mlink(M[s.runner_up])}</td><td>${mlink(M[s.third])}</td><td class="num muted">${f2(f.ws)}–${f2(f.ls)}</td></tr>`}).join('');
   return `<div class="hero"><div><div class="kicker">3 Year Keeper League · Est. 2014</div><h1>League History</h1><p>${done.length} seasons${live?' + '+live.year+' in progress':''} · ${games.length.toLocaleString()} games · ${managers.length} managers all-time</p></div></div>
   <div class="tiles">
@@ -180,7 +192,7 @@ function viewManager(m){
   const pf=mine.reduce((s,g)=>s+(g.a===m?g.as:g.bs),0);
   const opp={};mine.forEach(g=>{const o=g.a===m?g.b:g.a;opp[o]=opp[o]||{w:0,l:0};g.w===m?opp[o].w++:opp[o].l++;});
   const seasonRows=L.seasons.filter(s=>Object.values(s.managers).includes(m)).map(s=>{const t=Object.keys(s.managers).find(k=>s.managers[k]===m);const r=s.standings.find(x=>x.team===t);
-    const res=s.in_progress?(s.seeds[t]?'<span class="livetag">LIVE</span> In playoffs ('+s.seeds[t]+' seed)':'Regular season done'):s.champion===t?'🏆 Champion':s.runner_up===t?'Runner-up':s.third===t?'3rd place':s.seeds[t]?'Playoffs ('+s.seeds[t]+' seed)':'';
+    const res=s.in_progress?liveResult(s,t):s.champion===t?'🏆 Champion':s.runner_up===t?'Runner-up':s.third===t?'3rd place':s.seeds[t]?'Playoffs ('+s.seeds[t]+' seed)':'';
     const keepers=s.draft.filter(p=>p.k&&p.t===t).map(p=>esc(p.pl)+' <span class="muted">R'+p.r+'</span>').join(', ');
     return `<tr><td><a href="#season/${s.year}">${s.year}</a></td><td class="tn2">${esc(t)}</td><td class="num">${r.w}-${r.l}</td><td class="num">${f2(r.pf)}</td><td class="num strong">${s.in_progress?'—':ord(r.rank)}</td><td>${res}</td><td class="small">${keepers||'<span class="muted">—</span>'}</td></tr>`}).join('');
   const best=Object.entries(opp).filter(([,v])=>v.w+v.l>=3).sort((a,b)=>(b[1].w-b[1].l)-(a[1].w-a[1].l));
@@ -214,16 +226,17 @@ function viewSeason(y){
   const st=s.standings.map(r=>`<tr><td class="num strong">${ord(r.rank)}</td><td>${mlink(M[r.team])} ${r.team===s.champion?'🏆':''}</td><td class="tn2">${esc(r.team)}</td><td class="num">${r.w}-${r.l}</td><td class="num">${f2(r.pf)}</td><td class="num">${f2(r.pa)}</td><td class="num">${s.seeds[r.team]||''}</td><td class="num">${r.moves}</td></tr>`).join('');
   const order=['Quarterfinal','Semifinal','Final','3rd Place','5th Place','Consolation QF','Consolation SF','7th Place','9th Place','11th Place'];
   const po=[...s.po].sort((a,b)=>order.indexOf(a.rd)-order.indexOf(b.rd)).map(g=>{const aw=g.as>g.bs;return `<tr class="${g.rd==='Final'?'final':''}"><td>${esc(g.rd)}</td><td class="${aw?'strong':''}">${esc(M[g.a])} <span class="tn">${esc(g.a)}</span></td><td class="num ${aw?'win':''}">${f2(g.as)}</td><td class="num ${aw?'':'win'}">${f2(g.bs)}</td><td class="${aw?'':'strong'}">${esc(M[g.b])} <span class="tn">${esc(g.b)}</span></td></tr>`}).join('');
+  const up=(s.next||[]).map(g=>`<tr><td>${esc(g.rd)} <span class="livetag">WK ${g.w}</span></td><td>${esc(M[g.a])} <span class="tn">${esc(g.a)}</span></td><td class="num muted">—</td><td class="num muted">—</td><td>${esc(M[g.b])} <span class="tn">${esc(g.b)}</span></td></tr>`).join('');
   const weeks=[...new Set(s.reg.map(g=>g.w))];
   const wk=weeks.map(w=>`<div class="wk"><div class="wkh">Week ${w}</div>${s.reg.filter(g=>g.w===w).map(g=>{const aw=g.as>g.bs;return `<div class="wg"><span class="${aw?'strong':''}">${esc(M[g.a])}</span><span class="num ${aw?'win':''}">${f2(g.as)}</span><span class="num ${aw?'':'win'}">${f2(g.bs)}</span><span class="${aw?'':'strong'}">${esc(M[g.b])}</span></div>`}).join('')}</div>`).join('');
   const rounds=Math.max(...s.draft.map(p=>p.r));
   const draftOrder=s.draft.filter(p=>p.r===1).map(p=>p.t);
   const dteams=[...new Set(s.draft.map(p=>p.t))];
   const draft=`<div class="tw"><table class="draft"><thead><tr><th>Rd</th>${draftOrder.concat(dteams.filter(t=>!draftOrder.includes(t))).slice(0,12).map((t,i)=>`<th>${i+1}</th>`).join('')}</tr></thead><tbody>${Array.from({length:rounds},(_,i)=>i+1).map(r=>`<tr><td class="muted">${r}</td>${s.draft.filter(p=>p.r===r).sort((a,b)=>a.p-b.p).map(p=>`<td class="${p.k?'kept':''}" title="${esc(p.t)}"><div>${esc(p.pl)}${p.k?' <b class="k">K</b>':''}</div><div class="tn">${esc(M[p.t])}</div></td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note"><b class="k">K</b> = keeper. Columns are pick numbers within each round.</p>`;
-  return `<div class="mhead"><div><div class="kicker">Season</div><h1>${y}</h1><p class="muted">${s.in_progress?'<span class="livetag">LIVE</span> Regular season final · playoffs in progress':'Champion: '+esc(M[s.champion])+' ('+esc(s.champion)+')'}</p></div>${sel}</div>
+  return `<div class="mhead"><div><div class="kicker">Season</div><h1>${y}</h1><p class="muted">${s.in_progress?'<span class="livetag">LIVE</span> '+(liveHead(s)||'Regular season final · playoffs in progress'):'Champion: '+esc(M[s.champion])+' ('+esc(s.champion)+')'}</p></div>${sel}</div>
   <div class="grid2">
    ${card(s.in_progress?'Regular-season standings':'Final standings',`<div class="tw"><table><thead><tr><th>${s.in_progress?'Rank':'Fin.'}</th><th>Manager</th><th>Team</th><th class="num">W-L</th><th class="num">PF</th><th class="num">PA</th><th class="num">Seed</th><th class="num">Moves</th></tr></thead><tbody>${st}</tbody></table></div>`,'wide')}
-   ${card('Playoffs',po?`<div class="tw"><table><tbody>${po}</tbody></table></div>`:'<p class="empty">Playoffs in progress. Results will be added after the final.</p>','wide')}
+   ${card('Playoffs',po||up?`<div class="tw"><table><tbody>${up}${po}</tbody></table></div>`:'<p class="empty">Playoffs in progress. Results will be added after the final.</p>','wide')}
    ${card('Weekly results',`<div class="weeks">${wk}</div>`,'wide')}
    ${card('Draft board',draft,'wide')}
    ${P[y]?card(`Top single-game performances${P[y].thru<P[y].last?` <span class="muted small">(through week ${P[y].thru})</span>`:''}`,pgTable([...P[y].games].sort((a,b)=>b.pts-a.pts).slice(0,10),false),'wide'):''}
