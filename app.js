@@ -119,6 +119,47 @@ function viewStandings(){
   ${card('Career records',`<div class="tw"><table class="sortable"><thead><tr><th>#</th><th>Manager</th><th class="num">Seasons</th><th class="num">W-L</th><th class="num">Win %</th><th class="num">PF</th><th class="num">PF/g</th><th class="num">PA/g</th><th class="num">Playoffs</th><th class="num">Titles</th><th class="num">Last place</th></tr></thead><tbody>${rows}</tbody></table></div><p class="note"><span class="og">OG</span> = original member, in the league every season since 2014. Click a column header to sort. Playoff appearances, titles and last places count every season regardless of the filter.</p>`)}`;
 }
 
+function viewAverages(){
+  // regular season only; a live season counts once its regular season is over (seeds are set)
+  const S=L.seasons.filter(s=>!s.in_progress||Object.keys(s.seeds).length);const ys=new Set(S.map(s=>s.year));
+  const reg=games.filter(g=>g.type==='reg'&&ys.has(g.y));
+  const avg=(a,f)=>a.length?a.reduce((t,x)=>t+f(x),0)/a.length:0;
+  const d1=n=>n.toFixed(1),sg=n=>{const t=n.toFixed(1);return +t>0?'+'+t:+t===0?'0.0':t;};
+  const G=a=>({n:a.length,pts:avg(a,g=>g.tot/2),win:avg(a,g=>g.ws),loss:avg(a,g=>g.ls),m:avg(a,g=>g.m),close:a.filter(g=>g.m<10).length/(a.length||1),blow:a.filter(g=>g.m>=40).length/(a.length||1)});
+  const p0=n=>Math.round(n*100)+'%';
+  const gh='<th class="num">Pts / team</th><th class="num">Winner</th><th class="num">Loser</th><th class="num">Margin</th><th class="num">Under 10</th><th class="num">40+</th>';
+  const gc=x=>`<td class="num strong">${d1(x.pts)}</td><td class="num">${d1(x.win)}</td><td class="num">${d1(x.loss)}</td><td class="num">${d1(x.m)}</td><td class="num">${p0(x.close)}</td><td class="num">${p0(x.blow)}</td>`;
+  const A=G(reg);
+  const by=S.map(s=>({y:s.year,...G(reg.filter(g=>g.y===s.year))}));
+  const hiY=[...by].sort((a,b)=>b.pts-a.pts)[0],loY=[...by].sort((a,b)=>a.pts-b.pts)[0];
+  // one row per team per season
+  const R=[];S.forEach(s=>s.standings.forEach((r,i,all)=>R.push({m:s.managers[r.team],y:s.year,w:r.w,l:r.l,g:r.w+r.l,pf:r.pf,pa:r.pa,seed:s.seeds[r.team],fin:s.in_progress?null:r.rank,champ:!s.in_progress&&s.champion===r.team,last:!s.in_progress&&i===all.length-1})));
+  const T=a=>{const g=a.reduce((t,r)=>t+r.g,0),sum=k=>a.reduce((t,r)=>t+r[k],0);return {n:a.length,w:avg(a,r=>r.w),l:avg(a,r=>r.l),pct:pct(sum('w'),sum('l')),pfs:avg(a,r=>r.pf),pf:sum('pf')/g,pa:sum('pa')/g,d:(sum('pf')-sum('pa'))/g};};
+  const po=T(R.filter(r=>r.seed));
+  const MIN=3;
+  const rows=managers.map(m=>{const a=R.filter(r=>r.m===m);if(!a.length)return null;const f=a.filter(r=>r.fin);const mg=reg.filter(g=>g.a===m||g.b===m);
+    return {m,...T(a),fin:f.length?avg(f,r=>r.fin):null,wb:avg(mg.filter(g=>g.w===m),g=>g.m),lb:avg(mg.filter(g=>g.l===m),g=>g.m)};}).filter(Boolean)
+    .sort((a,b)=>(b.n>=MIN)-(a.n>=MIN)||b.w-a.w||b.d-a.d);
+  const mrow=r=>`<tr class="${current.has(r.m)?'':'former'}"><td>${mlink(r.m)}${current.has(r.m)?'':' <span class="badge">former</span>'}</td><td class="num">${r.n}</td><td class="num strong">${d1(r.w)}</td><td class="num">${d1(r.l)}</td><td class="num">${r.pfs.toFixed(0)}</td><td class="num">${d1(r.pf)}</td><td class="num">${d1(r.pa)}</td><td class="num strong">${sg(r.d)}</td><td class="num">${d1(r.wb)}</td><td class="num">${d1(r.lb)}</td><td class="num">${r.fin?d1(r.fin):'—'}</td></tr>`;
+  const groups=[['Champions',r=>r.champ],['1 seeds',r=>r.seed===1],['Playoff teams',r=>r.seed],['6 seeds (last one in)',r=>r.seed===6],['Missed the playoffs',r=>!r.seed],['Last place',r=>r.last]];
+  const types=[['Regular season',reg],['Playoffs',games.filter(g=>g.type==='po')],['Finals only',games.filter(g=>g.rd==='Final')],['Consolation',games.filter(g=>g.type==='cons')]];
+  const yr0=S[0].year,yr1=S[S.length-1].year;
+  return `<h2>League Averages</h2><p class="note">Regular season, ${yr0}–${yr1}, unless a table says otherwise. Seasons had 13 games through 2020 and 14 since 2021.</p>
+  <div class="tiles">
+   <div class="tile"><span class="lbl">Average score</span><span class="big">${d1(A.pts)}</span><span class="sub">per team, per game</span></div>
+   <div class="tile"><span class="lbl">Average margin</span><span class="big">${d1(A.m)}</span><span class="sub">${d1(A.win)} to ${d1(A.loss)}</span></div>
+   <div class="tile"><span class="lbl">Average playoff team</span><span class="big">${d1(po.w)} wins</span><span class="sub">${d1(po.pf)} points per game</span></div>
+   <a class="tile" href="#season/${hiY.y}"><span class="lbl">Highest-scoring season</span><span class="big">${hiY.y}</span><span class="sub">${d1(hiY.pts)} per team, per game</span></a>
+   <a class="tile" href="#season/${loY.y}"><span class="lbl">Lowest-scoring season</span><span class="big">${loY.y}</span><span class="sub">${d1(loY.pts)} per team, per game</span></a>
+  </div>
+  <div class="grid2">
+   ${card('Manager averages',`<div class="tw"><table class="sortable"><thead><tr><th>Manager</th><th class="num">Seasons</th><th class="num">Wins / season</th><th class="num">Losses / season</th><th class="num">PF / season</th><th class="num">PF/g</th><th class="num">PA/g</th><th class="num">Diff / game</th><th class="num">Avg win by</th><th class="num">Avg loss by</th><th class="num">Avg finish</th></tr></thead><tbody>${rows.map(mrow).join('')}</tbody></table></div><p class="note">Diff / game = points for minus points against. Managers with fewer than ${MIN} seasons are listed at the bottom. Average finish counts completed seasons only. Click a column header to sort.</p>`,'wide')}
+   ${card('Season by season',`<div class="tw"><table class="sortable"><thead><tr><th>Year</th>${gh}</tr></thead><tbody>${[...by].reverse().map(x=>`<tr><td><a href="#season/${x.y}">${x.y}</a></td>${gc(x)}</tr>`).join('')}</tbody><tfoot><tr class="final"><td class="strong">All</td>${gc(A)}</tr></tfoot></table></div><p class="note">Under 10 and 40+ = share of games decided by fewer than 10 points, or by 40 or more.</p>`)}
+   ${card('What it takes',`<div class="tw"><table><thead><tr><th>Average for</th><th class="num">Wins</th><th class="num">Win %</th><th class="num">PF/g</th><th class="num">Diff / game</th></tr></thead><tbody>${groups.map(([n,f])=>{const x=T(R.filter(f));return `<tr><td>${n}</td><td class="num strong">${d1(x.w)}</td><td class="num">${x.pct}</td><td class="num">${d1(x.pf)}</td><td class="num">${sg(x.d)}</td></tr>`}).join('')}</tbody></table></div><p class="note">Each group's regular-season numbers. Champions and last place count completed seasons only.</p>`)}
+   ${card('Regular season vs. playoffs',`<div class="tw"><table><thead><tr><th>Games</th><th class="num">Played</th>${gh}</tr></thead><tbody>${types.map(([n,a])=>{const x=G(a);return `<tr><td>${n}</td><td class="num">${x.n}</td>${gc(x)}</tr>`}).join('')}</tbody></table></div>`,'wide')}
+  </div>`;
+}
+
 function viewRecords(){
   const list=games.filter(pass);
   const top=(arr,k,dir,n=10)=>[...arr].sort((a,b)=>dir*(a[k]-b[k])).slice(0,n);
@@ -266,14 +307,14 @@ function viewKeepers(){
 
 // ---------- sortable tables ----------
 document.addEventListener('click',e=>{const th=e.target.closest('table.sortable th');if(!th)return;const tb=th.closest('table').tBodies[0];const i=[...th.parentNode.children].indexOf(th);const asc=th.dataset.asc!=='1';th.parentNode.querySelectorAll('th').forEach(x=>delete x.dataset.asc);th.dataset.asc=asc?'1':'0';
-  const val=td=>{const t=td.textContent.trim();const m=t.match(/^-?[\d.]+/);return m&&!/[a-z]/i.test(t.split(' ')[0].replace(/^-?[\d.]+-?\d*/,''))?parseFloat(t):t.toLowerCase()};
+  const val=td=>{const t=td.textContent.trim();const m=t.match(/^[+-]?[\d.]+/);return m&&!/[a-z]/i.test(t.split(' ')[0].replace(/^[+-]?[\d.]+-?\d*/,''))?parseFloat(t):t.toLowerCase()};
   [...tb.rows].sort((a,b)=>{const x=val(a.cells[i]),y=val(b.cells[i]);return (x>y?1:x<y?-1:0)*(asc?1:-1)}).forEach(r=>tb.appendChild(r));});
 
 // ---------- router ----------
-const NAV=[['home','Home'],['standings','All-Time'],['records','Records'],['h2h','Head-to-Head'],['manager','Managers'],['season','Seasons'],['keepers','Keepers']];
+const NAV=[['home','Home'],['standings','All-Time'],['averages','Averages'],['records','Records'],['h2h','Head-to-Head'],['manager','Managers'],['season','Seasons'],['keepers','Keepers']];
 function route(){
   const [p,arg]=(location.hash.slice(1)||'home').split('/');const a=arg&&decodeURIComponent(arg);
-  const v={home:viewHome,standings:viewStandings,records:viewRecords,h2h:viewH2H,manager:()=>viewManager(a),season:()=>viewSeason(a),keepers:viewKeepers}[p]||viewHome;
+  const v={home:viewHome,standings:viewStandings,averages:viewAverages,records:viewRecords,h2h:viewH2H,manager:()=>viewManager(a),season:()=>viewSeason(a),keepers:viewKeepers}[p]||viewHome;
   $('#nav').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" class="${k===p||(p===''&&k==='home')?'on':''}">${t}</a>`).join('');
   $('#app').innerHTML=v();
 }
