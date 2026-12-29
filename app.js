@@ -35,11 +35,11 @@ const nextGame=(s,rd)=>(s.next||[]).find(g=>g.rd===rd);
 const nextLabel=(s,g)=>`${esc(s.managers[g.a])} vs ${esc(s.managers[g.b])}`;
 const liveHead=s=>{const f=nextGame(s,'Final'),t=nextGame(s,'3rd Place');return f?`Final (week ${f.w}): ${nextLabel(s,f)}${t?' · 3rd place: '+nextLabel(s,t):''}`:'';};
 function liveResult(s,t){
-  if(!s.seeds[t])return 'Regular season done';
-  const n=(s.next||[]).find(g=>g.a===t||g.b===t),seed=' ('+s.seeds[t]+' seed)';
+  const n=(s.next||[]).find(g=>g.a===t||g.b===t),seed=s.seeds[t]?' ('+s.seeds[t]+' seed)':'';
   if(n)return '<span class="livetag">LIVE</span> '+(n.rd==='Final'?'In the final':'In the '+n.rd.toLowerCase()+' game')+seed;
-  const f=s.po.find(g=>g.rd==='5th Place'&&(g.a===t||g.b===t));
-  if(f)return ((f.as>f.bs)===(f.a===t)?'5th place':'6th place')+seed;
+  const f=s.po.find(g=>/^\d+th Place$/.test(g.rd)&&(g.a===t||g.b===t));
+  if(f){const p=parseInt(f.rd);return ord((f.as>f.bs)===(f.a===t)?p:p+1)+' place'+seed;}
+  if(!s.seeds[t])return 'Regular season done';
   return '<span class="livetag">LIVE</span> In playoffs'+seed;
 }
 const teamTag=(t,y)=>`<span class="team">${esc(t)}</span>`;
